@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SecureSync Dashboard - Audit Logs</title>
+    <meta http-equiv="refresh" content="5">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background-color: #f9fafb;
+        }
+
+        .container {
+            margin: 20px;
+            padding: 20px;
+            border: 2px solid #d1d5db;
+            border-radius: 12px;
+            background-color: white;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .stats-btn {
+            cursor: pointer;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 20px;
+            background-color: #bae6fd;
+            color: #075985;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .stats-btn:hover {
+            background-color: #7dd3fc;
+        }
+
+        .stats-box {
+            display: none;
+            position: absolute;
+            top: 80px;
+            left: 40px;
+            width: 250px;
+            background-color: #e0f2fe;
+            border: 2px solid #7dd3fc;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0px 4px 10px rgba(0,0,0,0.15);
+            z-index: 100;
+            font-size: 13px;
+        }
+
+        .stats-box p {
+            margin: 8px 0;
+            font-weight: bold;
+        }
+
+        .profile-btn {
+            cursor: pointer;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 20px;
+            background-color: #f9a8d4;
+            color: #4a044e;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .profile-btn:hover {
+            background-color: #f472b6;
+        }
+
+        .center-text {
+            text-align: center;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 90%;
+            margin: 20px auto;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+            font-size: 13px;
+        }
+
+        th {
+            background-color: #3b82f6;
+            color: white;
+            font-weight: bold;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f9fafb;
+        }
+
+        tr:hover {
+            background-color: #f0f9ff;
+        }
+
+        .accepted {
+            color: #16a34a;
+            font-weight: bold;
+        }
+
+        .rejected {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .stats-display {
+            text-align: center;
+            margin: 20px;
+            padding: 20px;
+            background-color: #f0f9ff;
+            border-radius: 8px;
+            border-left: 4px solid #3b82f6;
+        }
+
+        .stats-display p {
+            margin: 8px 0;
+            font-size: 14px;
+        }
+
+        .form-section {
+            text-align: center;
+            margin: 30px;
+            padding: 20px;
+            background-color: #f3e8ff;
+            border-radius: 8px;
+        }
+
+        .form-section form {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .form-section input {
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            width: 300px;
+            font-size: 13px;
+        }
+
+        .form-section button {
+            padding: 8px 20px;
+            background-color: #9333ea;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .form-section button:hover {
+            background-color: #7e22ce;
+        }
+
+        #responseMessage {
+            margin-top: 10px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .no-logs {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-style: italic;
+        }
+
+        .refresh-note {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 12px;
+            color: #999;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+    <!-- TOP BAR -->
+    <div class="top-bar">
+        <button class="stats-btn" onclick="toggleStats()">📊 Statistics</button>
+        <h1 style="margin: 0; font-size: 24px; text-align: center; flex: 1;">🔐 SecureSync Dashboard</h1>
+        <button class="profile-btn" onclick="toggleProfile()">👤 Profile</button>
+    </div>
+
+    <!-- STATISTICS BOX (Dropdown) -->
+    <div id="statsBox" class="stats-box">
+        <p>📈 Total Requests: <strong>{{ stats.total }}</strong></p>
+        <p>✅ Accepted: <span style="color: green;"><strong>{{ stats.accepted }}</strong></span></p>
+        <p>❌ Rejected: <span style="color: red;"><strong>{{ stats.rejected }}</strong></span></p>
+        <p>📊 Acceptance Rate: <strong>{{ stats.acceptance_rate }}</strong></p>
+    </div>
+
+    <!-- MAIN HEADING -->
+    <h2 class="center-text">🔐 Audit Logs Dashboard</h2>
+
+    <!-- STATISTICS DISPLAY (Always Visible) -->
+    <div class="stats-display">
+        <p><strong>📊 Live Statistics</strong></p>
+        <p>Total Requests: <strong style="color: #3b82f6; font-size: 16px;">{{ stats.total }}</strong></p>
+        <p>✅ Accepted: <span style="color: green; font-weight: bold;">{{ stats.accepted }}</span> | 
+           ❌ Rejected: <span style="color: red; font-weight: bold;">{{ stats.rejected }}</span></p>
+        <p>Acceptance Rate: <strong style="font-size: 14px;">{{ stats.acceptance_rate }}</strong></p>
+    </div>
+
+    <!-- AUDIT LOGS TABLE -->
+    <table>
+        <thead>
+            <tr>
+                <th>Log ID</th>
+                <th>Timestamp</th>
+                <th>Payload Hash</th>
+                <th>Status</th>
+                <th>Reason</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if logs %}
+                {% for log in logs %}
+            <tr>
+                <td><strong>#{{ log.id }}</strong></td>
+                <td>{{ log.timestamp }}</td>
+                <td><code>{{ log.payload_hash }}</code></td>
+                <td class="{% if log.status == 'ACCEPTED' %}accepted{% else %}rejected{% endif %}">{{ log.status }}</td>
+                <td>{{ log.reason }}</td>
+            </tr>
+                {% endfor %}
+            {% else %}
+            <tr>
+                <td colspan="5" class="no-logs">
+                    ℹ️ No audit logs yet. Run the client to generate logs: <strong>python client/client.py</strong>
+                </td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+    <!-- SEND ENCRYPTED DATA FORM -->
+    <div class="form-section">
+        <h3>📤 Send Encrypted Data</h3>
+        <form id="dataForm">
+            <input type="text" id="dataInput" placeholder="Enter sensitive data to encrypt and send" required>
+            <button type="submit">Send Secure Data</button>
+        </form>
+        <div id="responseMessage"></div>
+    </div>
+
+    <div class="refresh-note">
+        🔄 Page auto-refreshes every 5 seconds to display live security updates
+    </div>
+</div>
+
+<script>
+    function toggleStats() {
+        let s = document.getElementById("statsBox");
+        s.style.display = s.style.display === "block" ? "none" : "block";
+    }
+
+    function toggleProfile() {
+        alert("Profile menu - Coming soon!");
+    }
+
+    // Close stats when clicking elsewhere
+    window.onclick = function(event) {
+        if (!event.target.matches('.stats-btn')) {
+            document.getElementById("statsBox").style.display = "none";
+        }
+    }
+
+    // Handle form submission
+    document.getElementById('dataForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const dataInput = document.getElementById('dataInput');
+        const responseDiv = document.getElementById('responseMessage');
+        const data = dataInput.value.trim();
+        
+        if (!data) {
+            responseDiv.innerHTML = '<span style="color: orange;">⚠️ Please enter data</span>';
+            return;
+        }
+        
+        try {
+            responseDiv.innerHTML = '<span style="color: blue;">⏳ Encrypting and sending...</span>';
+            
+            const response = await fetch('/send-data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ data: data })
+            });
+            
+            const result = await response.json();
+            
+            if (response.ok) {
+                responseDiv.innerHTML = `<span style="color: green;">✅ Data encrypted successfully!</span><br><small>Message sent to secure server</small>`;
+                dataInput.value = '';
+                setTimeout(() => {
+                    location.reload();
+                }, 2000);
+            } else {
+                responseDiv.innerHTML = `<span style="color: red;">❌ Error: ${result.message}</span>`;
+            }
+        } catch (error) {
+            responseDiv.innerHTML = `<span style="color: red;">❌ Error: ${error.message}</span>`;
+        }
+    });
+</script>
+
+</body>
+</html>
