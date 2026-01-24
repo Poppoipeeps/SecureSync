@@ -200,52 +200,49 @@
 
     <h2 class="center-text">🔐 SecureSync – Audit Logs</h2>
 
+    <!-- Statistics Display -->
+    <div style="text-align: center; margin: 20px; padding: 15px; background-color: #f0f9ff; border-radius: 8px;">
+        <p><strong>Total Requests:</strong> {{ stats.total }}</p>
+        <p><strong>Accepted:</strong> <span style="color: green;">{{ stats.accepted }}</span> | 
+           <strong>Rejected:</strong> <span style="color: red;">{{ stats.rejected }}</span></p>
+        <p><strong>Acceptance Rate:</strong> {{ stats.acceptance_rate }}</p>
+    </div>
+
+    <!-- Audit Logs Table -->
     <table>
         <tr>
-            <th>Plant ID</th>
-            <th>Time</th>
+            <th>Log ID</th>
+            <th>Timestamp</th>
+            <th>Payload Hash</th>
             <th>Status</th>
             <th>Reason</th>
         </tr>
+        {% if logs %}
+            {% for log in logs %}
         <tr>
-            <td>Plant-A</td>
-            <td>14:20</td>
-            <td class="accepted">ACCEPTED</td>
-            <td>Valid data</td>
+            <td>{{ log.id }}</td>
+            <td>{{ log.timestamp }}</td>
+            <td>{{ log.payload_hash }}</td>
+            <td class="{% if log.status == 'ACCEPTED' %}accepted{% else %}rejected{% endif %}">{{ log.status }}</td>
+            <td>{{ log.reason }}</td>
         </tr>
+            {% endfor %}
+        {% else %}
         <tr>
-            <td>Plant-B</td>
-            <td>14:22</td>
-            <td class="rejected">REJECTED</td>
-            <td>Signature mismatch</td>
+            <td colspan="5" style="text-align: center; color: gray;">No audit logs yet. Run the client to generate logs.</td>
         </tr>
-        <tr>
-            <td>Plant-C</td>
-            <td>14:25</td>
-            <td class="blocked">BLOCKED</td>
-            <td>IP not whitelisted</td>
-        </tr>
+        {% endif %}
     </table>
 
-    <h2 class="center-text">🚫 Blocked Requests</h2>
-
-    <table>
-        <tr>
-            <th>IP Address</th>
-            <th>Reason</th>
-            <th>Time</th>
-        </tr>
-        <tr>
-            <td>192.168.1.10</td>
-            <td>Rate limit exceeded</td>
-            <td>14:26</td>
-        </tr>
-        <tr>
-            <td>10.0.0.45</td>
-            <td>IP not whitelisted</td>
-            <td>14:28</td>
-        </tr>
-    </table>
+    <!-- Test Data Submission Form -->
+    <div style="text-align: center; margin: 30px; padding: 20px; background-color: #f3e8ff; border-radius: 8px;">
+        <h3>📤 Send Encrypted Data</h3>
+        <form id="dataForm" style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+            <input type="text" id="dataInput" placeholder="Enter data to encrypt" style="padding: 8px 12px; border-radius: 4px; border: 1px solid #ccc; width: 300px;">
+            <button type="submit" style="padding: 8px 20px; background-color: #9333ea; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Send Secure Data</button>
+        </form>
+        <div id="responseMessage" style="margin-top: 10px; font-size: 14px;"></div>
+    </div>
 
     <p class="center-text" style="font-style: italic; color: gray;">
         🔄 Page auto-refreshes every 5 seconds to display live security updates
@@ -272,6 +269,50 @@
             document.getElementById("statsBox").style.display = "none";
         }
     }
+
+    // Handle form submission for sending encrypted data
+    document.getElementById('dataForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const dataInput = document.getElementById('dataInput');
+        const responseDiv = document.getElementById('responseMessage');
+        const data = dataInput.value.trim();
+        
+        if (!data) {
+            responseDiv.innerHTML = '<span style="color: orange;">⚠️ Please enter data</span>';
+            return;
+        }
+        
+        try {
+            responseDiv.innerHTML = '<span style="color: blue;">⏳ Encrypting and sending...</span>';
+            
+            const response = await fetch('/send-data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ data: data })
+            });
+            
+            const result = await response.json();
+            
+            if (response.ok) {
+                responseDiv.innerHTML = `
+                    <span style="color: green;">✓ Data encrypted successfully!</span>
+                    <br><small>Now send this to the secure server at http://localhost:5000/receive-data</small>
+                `;
+                dataInput.value = '';
+                // Auto-refresh dashboard
+                setTimeout(() => {
+                    location.reload();
+                }, 2000);
+            } else {
+                responseDiv.innerHTML = `<span style="color: red;">✗ Error: ${result.message}</span>`;
+            }
+        } catch (error) {
+            responseDiv.innerHTML = `<span style="color: red;">✗ Error: ${error.message}</span>`;
+        }
+    });
 </script>
 
 </body>
