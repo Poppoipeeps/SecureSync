@@ -46,6 +46,138 @@ def get_db_connection():
     return conn
 
 
+def _initialize_whitelist_table():
+    """
+    Initialize IP whitelist table if it doesn't exist.
+    """
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS ip_whitelist (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ip_address TEXT UNIQUE NOT NULL,
+                description TEXT,
+                added_at TEXT NOT NULL
+            )
+        """)
+        
+        conn.commit()
+        conn.close()
+        print("[DEBUG] IP whitelist table initialized")
+    except sqlite3.Error as e:
+        print(f"[ERROR] Failed to initialize whitelist table: {str(e)}")
+
+
+def get_whitelisted_ips():
+    """
+    Get all whitelisted IP addresses.
+    
+    Returns:
+        list: List of whitelisted IP dictionaries
+    """
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT id, ip_address, description, added_at FROM ip_whitelist ORDER BY added_at DESC")
+        
+        ips = []
+        for row in cursor.fetchall():
+            ips.append({
+                'id': row['id'],
+                'ip_address': row['ip_address'],
+                'description': row['description'] or 'No description',
+                'added_at': row['added_at'][:10]  # Date only
+            })
+        
+        conn.close()
+        return ips
+        
+    except Exception as e:
+        print(f"[ERROR] Failed to get whitelisted IPs: {str(e)}")
+        return []
+
+
+def add_whitelisted_ip(ip_address, description=''):
+    """
+    Add an IP address to the whitelist.
+    
+    Args:
+        ip_address (str): IP address to whitelist
+        description (str): Optional description
+        
+    Returns:
+        tuple: (success: bool, message: str)
+    """
+    try:
+        # Validate IP format
+        import re
+        ip_pattern = r'^(\d{1,3}\.){3}\d{1,3}$'
+        if not re.match(ip_pattern, ip_address):
+            return False, "Invalid IP address format"
+        
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        timestamp = __import__('datetime').datetime.utcnow().isoformat()
+        
+        cursor.execute("""
+            INSERT INTO ip_whitelist (ip_address, description, added_at)
+            VALUES (?, ?, ?)
+        """, (ip_address, description, timestamp))
+        
+        conn.commit()
+        conn.close()
+        
+        print(f"[OK] IP {ip_address} added to whitelist")
+        return True, f"IP {ip_address} added successfully"
+        
+    except sqlite3.IntegrityError:
+        return False, f"IP {ip_address} is already whitelisted"
+    except Exception as e:
+        print(f"[ERROR] Failed to add IP: {str(e)}")
+        return False, str(e)
+
+
+def remove_whitelisted_ip(ip_id):
+    """
+    Remove an IP address from the whitelist.
+    
+    Args:
+        ip_id (int): ID of whitelist entry to remove
+        
+    Returns:
+        tuple: (success: bool, message: str)
+    """
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        # Get IP before deleting
+        cursor.execute("SELECT ip_address FROM ip_whitelist WHERE id = ?", (ip_id,))
+        row = cursor.fetchone()
+        
+        if not row:
+            return False, "Whitelist entry not found"
+        
+        ip_address = row['ip_address']
+        
+        # Delete the entry
+        cursor.execute("DELETE FROM ip_whitelist WHERE id = ?", (ip_id,))
+        
+        conn.commit()
+        conn.close()
+        
+        print(f"[OK] IP {ip_address} removed from whitelist")
+        return True, f"IP {ip_address} removed successfully"
+        
+    except Exception as e:
+        print(f"[ERROR] Failed to remove IP: {str(e)}")
+        return False, str(e)
+
+
 def get_audit_logs(limit=20):
     """
     Fetch audit logs from SQLite database.
@@ -162,6 +294,7 @@ def audit_dashboard():
     Renders audit.html with:
     - logs: list of recent audit log entries from database
     - stats: dictionary with audit statistics
+    - whitelisted_ips: list of whitelisted IPs
     """
     try:
         print("[INFO] Loading audit dashboard...")
@@ -169,11 +302,12 @@ def audit_dashboard():
         # Fetch data from database
         logs = get_audit_logs(20)
         stats = get_audit_stats()
+        whitelisted_ips = get_whitelisted_ips()
         
-        print(f"[DEBUG] Passing to template: {len(logs)} logs, stats={stats}")
+        print(f"[DEBUG] Passing to template: {len(logs)} logs, stats={stats}, {len(whitelisted_ips)} IPs")
         
         # Render template with data
-        return render_template('audit.html', logs=logs, stats=stats)
+        return render_template('audit.html', logs=logs, stats=stats, whitelisted_ips=whitelisted_ips)
         
     except Exception as e:
         print(f"[ERROR] Error loading dashboard: {str(e)}")
@@ -183,7 +317,8 @@ def audit_dashboard():
         # Return with empty data on error
         return render_template('audit.html', 
                              logs=[], 
-                             stats={'total': 0, 'accepted': 0, 'rejected': 0, 'acceptance_rate': '0%'})
+                             stats={'total': 0, 'accepted': 0, 'rejected': 0, 'acceptance_rate': '0%'},
+                             whitelisted_ips=[])
 
 
 @app.route('/api/logs')
@@ -231,6 +366,100 @@ def api_stats():
         }), 200
         
     except Exception as e:
+        return jsonify({
+            'status': 'error',
+            'message': str(e)
+        }), 500
+
+
+@app.route('/api/whitelist', methods=['GET'])
+def api_get_whitelist():
+    """
+    API endpoint: Get whitelisted IPs as JSON.
+    
+    Returns:
+        JSON: {status: 'success', ips: [...]}
+    """
+    try:
+        ips = get_whitelisted_ips()
+        
+        return jsonify({
+            'status': 'success',
+            'count': len(ips),
+            'ips': ips
+        }), 200
+        
+    except Exception as e:
+        return jsonify({
+            'status': 'error',
+            'message': str(e)
+        }), 500
+
+
+@app.route('/api/whitelist', methods=['POST'])
+def api_add_whitelist():
+    """
+    API endpoint: Add IP to whitelist.
+    
+    Request body:
+        {
+            "ip_address": "192.168.1.100",
+            "description": "Office network"
+        }
+    
+    Returns:
+        JSON: {status: 'success' or 'error', message: '...'}
+    """
+    try:
+        data = request.get_json()
+        
+        if not data or 'ip_address' not in data:
+            return jsonify({
+                'status': 'error',
+                'message': 'Missing ip_address field'
+            }), 400
+        
+        ip_address = data['ip_address'].strip()
+        description = data.get('description', '').strip()
+        
+        success, message = add_whitelisted_ip(ip_address, description)
+        
+        status_code = 200 if success else 400
+        return jsonify({
+            'status': 'success' if success else 'error',
+            'message': message
+        }), status_code
+        
+    except Exception as e:
+        print(f"[ERROR] Error adding IP to whitelist: {str(e)}")
+        return jsonify({
+            'status': 'error',
+            'message': str(e)
+        }), 500
+
+
+@app.route('/api/whitelist/<int:ip_id>', methods=['DELETE'])
+def api_remove_whitelist(ip_id):
+    """
+    API endpoint: Remove IP from whitelist.
+    
+    URL parameter:
+        ip_id: ID of whitelist entry to remove
+    
+    Returns:
+        JSON: {status: 'success' or 'error', message: '...'}
+    """
+    try:
+        success, message = remove_whitelisted_ip(ip_id)
+        
+        status_code = 200 if success else 400
+        return jsonify({
+            'status': 'success' if success else 'error',
+            'message': message
+        }), status_code
+        
+    except Exception as e:
+        print(f"[ERROR] Error removing IP from whitelist: {str(e)}")
         return jsonify({
             'status': 'error',
             'message': str(e)
@@ -345,4 +574,8 @@ if __name__ == '__main__':
     print("[INFO] Starting on http://localhost:5002")
     print("[INFO] Main server: http://localhost:5000")
     print("[INFO] Open browser to http://localhost:5002")
+    
+    # Initialize whitelist table
+    _initialize_whitelist_table()
+    
     app.run(debug=True, host='localhost', port=5002)

@@ -188,6 +188,150 @@
             font-size: 12px;
             color: #999;
         }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.4);
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 5% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            border-radius: 8px;
+            width: 500px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .close:hover,
+        .close:focus {
+            color: black;
+        }
+
+        .modal h2 {
+            margin-top: 0;
+            color: #333;
+        }
+
+        .whitelist-form {
+            margin: 15px 0;
+            padding: 15px;
+            background-color: #f9fafb;
+            border-radius: 4px;
+        }
+
+        .whitelist-form input {
+            display: block;
+            width: 100%;
+            margin: 8px 0;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .whitelist-form button {
+            background-color: #3b82f6;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .whitelist-form button:hover {
+            background-color: #2563eb;
+        }
+
+        .whitelist-list {
+            margin-top: 15px;
+        }
+
+        .whitelist-item {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            margin: 8px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .whitelist-item-content {
+            flex: 1;
+        }
+
+        .whitelist-item-ip {
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .whitelist-item-description {
+            font-size: 12px;
+            color: #666;
+            margin-top: 3px;
+        }
+
+        .whitelist-item-delete {
+            background-color: #ef4444;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .whitelist-item-delete:hover {
+            background-color: #dc2626;
+        }
+
+        .whitelist-empty {
+            color: #999;
+            font-style: italic;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .status-message {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .status-success {
+            background-color: #d1fae5;
+            color: #065f46;
+            border: 1px solid #6ee7b7;
+        }
+
+        .status-error {
+            background-color: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
     </style>
 </head>
 
@@ -198,7 +342,7 @@
     <div class="top-bar">
         <button class="stats-btn" onclick="toggleStats()">📊 Statistics</button>
         <h1 style="margin: 0; font-size: 24px; text-align: center; flex: 1;">🔐 SecureSync Dashboard</h1>
-        <button class="profile-btn" onclick="toggleProfile()">👤 Profile</button>
+        <button class="profile-btn" onclick="openWhitelistModal()">🔓 IP Whitelist</button>
     </div>
 
     <!-- STATISTICS BOX (Dropdown) -->
@@ -268,6 +412,30 @@
     </div>
 </div>
 
+<!-- IP Whitelist Modal -->
+<div id="whitelistModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeWhitelistModal()">&times;</span>
+        <h2>🔐 IP Whitelist Management</h2>
+        
+        <div id="statusMessage"></div>
+        
+        <div class="whitelist-form">
+            <h3 style="margin-top: 0;">Add New IP Address</h3>
+            <input type="text" id="ipInput" placeholder="e.g., 192.168.1.100" required>
+            <input type="text" id="descInput" placeholder="Description (optional)">
+            <button onclick="addIP()">➕ Add to Whitelist</button>
+        </div>
+        
+        <div class="whitelist-list">
+            <h3>Whitelisted IPs</h3>
+            <div id="whitelistItems">
+                <div class="whitelist-empty">Loading...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     function toggleStats() {
         let s = document.getElementById("statsBox");
@@ -282,6 +450,122 @@
     window.onclick = function(event) {
         if (!event.target.matches('.stats-btn')) {
             document.getElementById("statsBox").style.display = "none";
+        }
+    }
+
+    // Whitelist Modal Functions
+    function openWhitelistModal() {
+        document.getElementById("whitelistModal").style.display = "block";
+        loadWhitelist();
+    }
+
+    function closeWhitelistModal() {
+        document.getElementById("whitelistModal").style.display = "none";
+    }
+
+    function loadWhitelist() {
+        fetch('/api/whitelist')
+            .then(r => r.json())
+            .then(data => {
+                const container = document.getElementById('whitelistItems');
+                
+                if (data.ips.length === 0) {
+                    container.innerHTML = '<div class="whitelist-empty">No whitelisted IPs yet. Add one to get started!</div>';
+                    return;
+                }
+                
+                container.innerHTML = data.ips.map(ip => `
+                    <div class="whitelist-item">
+                        <div class="whitelist-item-content">
+                            <div class="whitelist-item-ip">${ip.ip_address}</div>
+                            <div class="whitelist-item-description">${ip.description}</div>
+                        </div>
+                        <button class="whitelist-item-delete" onclick="deleteIP(${ip.id})">🗑️ Remove</button>
+                    </div>
+                `).join('');
+            })
+            .catch(err => {
+                document.getElementById('whitelistItems').innerHTML = '<div class="status-error">Error loading whitelist</div>';
+            });
+    }
+
+    function addIP() {
+        const ipInput = document.getElementById('ipInput');
+        const descInput = document.getElementById('descInput');
+        const statusDiv = document.getElementById('statusMessage');
+        
+        const ip = ipInput.value.trim();
+        const desc = descInput.value.trim();
+        
+        if (!ip) {
+            showStatus('Please enter an IP address', 'error');
+            return;
+        }
+        
+        // Validate IP format
+        if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
+            showStatus('Invalid IP format (e.g., 192.168.1.100)', 'error');
+            return;
+        }
+        
+        fetch('/api/whitelist', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                ip_address: ip,
+                description: desc
+            })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showStatus('✅ ' + data.message, 'success');
+                ipInput.value = '';
+                descInput.value = '';
+                setTimeout(() => loadWhitelist(), 500);
+            } else {
+                showStatus('❌ ' + data.message, 'error');
+            }
+        })
+        .catch(err => showStatus('Error: ' + err.message, 'error'));
+    }
+
+    function deleteIP(ipId) {
+        if (!confirm('Remove this IP from whitelist?')) return;
+        
+        fetch(`/api/whitelist/${ipId}`, {
+            method: 'DELETE'
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showStatus('✅ ' + data.message, 'success');
+                setTimeout(() => loadWhitelist(), 500);
+            } else {
+                showStatus('❌ ' + data.message, 'error');
+            }
+        })
+        .catch(err => showStatus('Error: ' + err.message, 'error'));
+    }
+
+    function showStatus(message, type) {
+        const statusDiv = document.getElementById('statusMessage');
+        statusDiv.innerHTML = `<div class="status-message status-${type}">${message}</div>`;
+        setTimeout(() => {
+            statusDiv.innerHTML = '';
+        }, 4000);
+    }
+
+    // Close modal when clicking outside
+    window.onclick = function(event) {
+        if (!event.target.matches('.stats-btn')) {
+            document.getElementById("statsBox").style.display = "none";
+        }
+        const modal = document.getElementById("whitelistModal");
+        if (event.target === modal) {
+            modal.style.display = "none";
         }
     }
 
