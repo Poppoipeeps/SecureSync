@@ -176,9 +176,10 @@
 
     <!-- STATISTICS BOX -->
     <div id="statsBox" class="stats-box">
-        <p>Total Requests: 120</p>
-        <p>Accepted Requests: 80</p>
-        <p>Blocked Requests: 40</p>
+        <p>Total Requests: {{ stats.total }}</p>
+        <p>Accepted Requests: {{ stats.accepted }}</p>
+        <p>Rejected Requests: {{ stats.rejected }}</p>
+        <p>Acceptance Rate: {{ stats.acceptance_rate }}</p>
     </div>
 
     <!-- PROFILE DROPDOWN -->

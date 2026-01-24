@@ -56,25 +56,31 @@ def get_audit_logs(limit=20):
         cursor.execute("""
             SELECT id, timestamp, payload_hash, status, reason
             FROM audit_log
-            ORDER BY timestamp DESC
+            ORDER BY id DESC
             LIMIT ?
         """, (limit,))
         
         logs = []
         for row in cursor.fetchall():
+            timestamp_str = row['timestamp'][:19] if row['timestamp'] else 'N/A'  # Truncate timestamp for display
+            hash_str = row['payload_hash'][:16] + '...' if len(row['payload_hash']) > 16 else row['payload_hash']
+            
             logs.append({
                 'id': row['id'],
-                'timestamp': row['timestamp'],
-                'payload_hash': row['payload_hash'][:16] + '...',  # Truncate for display
+                'timestamp': timestamp_str,
+                'payload_hash': hash_str,
                 'status': row['status'],
                 'reason': row['reason']
             })
         
         conn.close()
+        print(f"[DEBUG] Retrieved {len(logs)} logs from database")
         return logs
         
     except Exception as e:
         print(f"[ERROR] Failed to get audit logs: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return []
 
 
@@ -122,10 +128,20 @@ def dashboard():
     """
     Main dashboard page.
     """
-    logs = get_audit_logs(20)
-    stats = get_audit_stats()
+    try:
+        logs = get_audit_logs(20)
+        stats = get_audit_stats()
+        
+        print(f"[DEBUG] Rendering dashboard with {len(logs)} logs and stats: {stats}")
+        
+        return render_template('index.html', logs=logs, stats=stats)
     
-    return render_template('index.html', logs=logs, stats=stats)
+    except Exception as e:
+        print(f"[ERROR] Dashboard route failed: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        # Return with empty data on error
+        return render_template('index.html', logs=[], stats={'total': 0, 'accepted': 0, 'rejected': 0, 'acceptance_rate': '0%'})
 
 
 @app.route('/api/logs')
